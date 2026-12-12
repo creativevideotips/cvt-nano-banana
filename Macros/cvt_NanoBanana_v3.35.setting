@@ -1,0 +1,748 @@
+-- cvt_NanoBanana_v3.35
+-- From Creative Video Tips (CVT)
+-- Created by Chadwick  |  https://creativevideotips.com
+--
+-- Copyright (c) 2026 Creative Video Tips. Released under the MIT License:
+-- you may use, copy, change and share it, also commercially, as long as
+-- this notice and the licence text (LICENSE) stay with it. It comes with
+-- no warranty.
+--
+-- The Nano Banana node. Connect the picture to Image with your mask in its alpha (straight, not
+-- premultiplied: white alpha is where Nano Banana may change things; a white alpha everywhere edits
+-- the whole frame). Connect up to three Reference images, type the prompt and click Generate. The
+-- output is the result uncropped to the full frame, its alpha is your mask, and nothing is merged,
+-- so you can track and relight it before you merge it over the plate yourself. Previous and Next
+-- step through every take. With nothing on Image it makes a new image from the prompt.
+-- The buttons run the newest cvt_nano_banana_vX.YY.py in Scripts/Comp, which must be installed;
+-- The first time, Generate asks for your Gemini API key in a small window with a password box and
+-- keeps it in your Keychain, never in the comp (a key the script window already saved works too).
+-- This file is all the node needs besides the script. Until the first take it passes its Image input
+-- through, or with nothing connected shows a short note on how to start. Its Loader names a picture that
+-- does not exist yet, on purpose: with no name at all Fusion may open a file browser, and nothing reads
+-- the Loader before the first take (NB_Out's Mix is 0).
+-- This macro and cvt_nano_banana share one version number.
+-- v3.02: first version (it starts at the script's version).
+-- v3.03: until the first take the node passes its Image input straight through (it showed a small
+--        black placeholder). Renumbered to match the script.
+-- v3.04: renumbered to match the script (Exact size now works for small images).
+-- v3.05: renumbered to match the script (each take is also added as its own Loader).
+-- v3.06: "Room around mask" slider (default 35%): how much picture around the mask is sent.
+-- v3.07: shorter labels: Mode (Object removal, Outpainting, Prompt only), Size (Default, Exact,
+--        512 ... 8K); the slider is "Context around mask"; an API Key field that hides itself once
+--        the key is saved; with nothing connected and no take, the viewer shows how to start.
+-- v3.08: renumbered to match the script (its window uses the node's names).
+-- v3.09: the API Key field is in a closed section at the bottom, so a new node does not show it; the
+--        start-up note in the viewer is reworded (Edit image / New image / first time).
+-- v3.10: a Forget Key button in the API Key section removes the key from this Mac.
+-- v3.11: renumbered to match the script (Exact size now works for big images).
+-- v3.12: renumbered to match the script (the Render completed box closes sooner).
+-- v3.13: Mode is Fill mask or Prompt only: Object removal and Outpainting are one choice, and the
+--        script sees an outpaint by the black under the mask.
+-- v3.14: renumbered to match the script (Fusion Studio output folder fix).
+-- v3.15: new Mode Layers: the background filled in plus each item as a layer with transparency. List
+--        the items in the prompt, one per line, or connect a mask for each to Layer Mask 1-4 (new
+--        inputs). New checkbox: Use plate pixels in layers.
+-- v3.16: renumbered to match the script (it never freezes or retimes; stills repeat on all frames).
+-- v3.17: cvt_NanoBanana_placeholder.png is no longer needed: this is the only macro file to install.
+-- v3.18: renumbered to match the script (layers are multiplied by their alpha once, not twice).
+-- v3.19: renumbered to match the script (new images keep the size they were generated at; all images are PNGs).
+-- v3.20: Mode is the first control. In Mode Layers the Prompt makes way for a box for each layer, with
+--        Add Layer and Remove Last Layer; box 1 goes with Layer Mask 1, and so on. Use plate pixels in
+--        layers is now Use original pixels in layers. New checkbox: Keep shadows in layers.
+--        The NBShow... inputs are hidden sections that open and close: Fusion keeps their state in the
+--        comp, so the right boxes are there when it is opened again.
+-- v3.21: Mode Layers has a Background box: empty fills in what is behind the items, text makes a new
+--        background that matches them (for a green screen shot). The Layer boxes, Layer Masks and the
+--        Add and Remove buttons are now called Cutout, so Cutout 1 is not mistaken for the background.
+-- v3.22: taller boxes, so a long prompt can be read without scrolling: Prompt and Background show 10
+--        lines, each Cutout 3.
+-- v3.23: renumbered to match the script, which now names the nodes it adds with Fusion's tool type
+--        first (Loader_<take>, Resize_<take>, Crop_Uncrop_<take>).
+-- v3.24: renumbered to match the script, which now puts the nodes it adds left of the node and lower,
+--        each take a row flowing right toward it.
+-- v3.25: renumbered to match the script (safer key handling).
+-- v3.26: no Gemini key field on the node any more: the first Generate asks for the key in a window with a
+--        password box, so a key never goes into the comp (autosaves, project backups, copied nodes).
+--        The API Key section keeps Forget Key. Released under the MIT License (see LICENSE).
+-- v3.27: renumbered to match the script (key window layout).
+-- v3.28: renumbered to match the script (the key window says the key is private).
+-- v3.29: renumbered to match the script (Get a Key button in the key window).
+-- v3.30: renumbered to match the script (saving the key ends that click: click Generate again).
+-- v3.31: renumbered to match the script (the progress window no longer vanishes).
+-- v3.32: renumbered to match the script (the prompt goes in each new Loader's Comments).
+-- v3.33: renumbered to match the script (media pool clips tagged sRGB in color-managed projects).
+-- v3.34: renumbered to match the script (ACES tag Inverse sRGB Piecewise).
+-- v3.35: the node's credit and Comments say MIT License (they still had the old own-use wording).
+{
+	Tools = ordered() {
+		cvt_NanoBanana = MacroOperator {
+			CtrlWZoom = false,
+			CustomData = {
+				HelpPage = "https://creativevideotips.com",
+				Credit = "Created by Chadwick / Creative Video Tips - creativevideotips.com. MIT License.",
+			},
+			Inputs = ordered() {
+				Comments = Input { Value = "Image: your picture with the mask in its alpha (straight). Type the prompt, click Generate. The output is uncropped to the full frame with your mask in its alpha; merge it yourself. Created by Chadwick / Creative Video Tips - creativevideotips.com. MIT License.", },
+				MainInput1 = InstanceInput { SourceOp = "NB_In", Source = "Input", Name = "Image", },
+				Reference1 = InstanceInput { SourceOp = "NB_Ref1", Source = "Input", Name = "Reference 1", },
+				Reference2 = InstanceInput { SourceOp = "NB_Ref2", Source = "Input", Name = "Reference 2", },
+				Reference3 = InstanceInput { SourceOp = "NB_Ref3", Source = "Input", Name = "Reference 3", },
+				LayerMask1 = InstanceInput { SourceOp = "NB_Mask1", Source = "Input", Name = "Cutout Mask 1", },
+				LayerMask2 = InstanceInput { SourceOp = "NB_Mask2", Source = "Input", Name = "Cutout Mask 2", },
+				LayerMask3 = InstanceInput { SourceOp = "NB_Mask3", Source = "Input", Name = "Cutout Mask 3", },
+				LayerMask4 = InstanceInput { SourceOp = "NB_Mask4", Source = "Input", Name = "Cutout Mask 4", },
+				Wording = InstanceInput { SourceOp = "NB_Alpha", Source = "NBWording", Default = 0, },
+				ShowPrompt = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowPrompt", Default = 1, },
+				Prompt = InstanceInput { SourceOp = "NB_Alpha", Source = "NBPrompt", },
+				ShowLayer1 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer1", Default = 0, },
+				Background = InstanceInput { SourceOp = "NB_Alpha", Source = "NBBackground", },
+				Layer1 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer1", },
+				ShowLayer2 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer2", Default = 0, },
+				Layer2 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer2", },
+				ShowLayer3 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer3", Default = 0, },
+				Layer3 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer3", },
+				ShowLayer4 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer4", Default = 0, },
+				Layer4 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer4", },
+				ShowLayer5 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer5", Default = 0, },
+				Layer5 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer5", },
+				ShowLayer6 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer6", Default = 0, },
+				Layer6 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer6", },
+				ShowLayer7 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer7", Default = 0, },
+				Layer7 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer7", },
+				ShowLayer8 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayer8", Default = 0, },
+				Layer8 = InstanceInput { SourceOp = "NB_Alpha", Source = "NBLayer8", },
+				ShowLayers = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShowLayers", Default = 0, },
+				AddLayer = InstanceInput { SourceOp = "NB_Alpha", Source = "NBAddLayer", },
+				RemoveLayer = InstanceInput { SourceOp = "NB_Alpha", Source = "NBRemoveLayer", },
+				PlatePixels = InstanceInput { SourceOp = "NB_Alpha", Source = "NBPlate", Default = 0, },
+				Shadows = InstanceInput { SourceOp = "NB_Alpha", Source = "NBShadows", Default = 0, },
+				Model = InstanceInput { SourceOp = "NB_Alpha", Source = "NBModel", Default = 4, },
+				Size = InstanceInput { SourceOp = "NB_Alpha", Source = "NBSize", Default = 1, },
+				Variations = InstanceInput { SourceOp = "NB_Alpha", Source = "NBVariations", Default = 0, },
+				Room = InstanceInput { SourceOp = "NB_Alpha", Source = "NBRoom", Default = 35, },
+				Generate = InstanceInput { SourceOp = "NB_Alpha", Source = "NBGenerate", },
+				Previous = InstanceInput { SourceOp = "NB_Alpha", Source = "NBPrevious", },
+				Next = InstanceInput { SourceOp = "NB_Alpha", Source = "NBNext", },
+				Status = InstanceInput { SourceOp = "NB_Alpha", Source = "NBStatus", },
+				KeySection = InstanceInput { SourceOp = "NB_Alpha", Source = "NBKeySection", Default = 0, },
+				Forget = InstanceInput { SourceOp = "NB_Alpha", Source = "NBForget", },
+			},
+			Outputs = {
+				MainOutput1 = InstanceOutput { SourceOp = "NB_Out", Source = "Output", },
+			},
+			ViewInfo = GroupInfo { Pos = { 0, 0 }, },
+			Tools = ordered() {
+				NB_Out = Dissolve {
+					Transitions = {
+						[0] = "DFTDissolve"
+					},
+					Inputs = {
+						Mix = Input { Value = 0, },
+						Background = Input { SourceOp = "NB_Pre", Source = "Output", },
+						Foreground = Input { SourceOp = "NB_Alpha", Source = "Output", },
+					},
+					ViewInfo = OperatorInfo { Pos = { 550, 0 }, },
+				},
+				NB_Pre = Dissolve {
+					Transitions = {
+						[0] = "DFTDissolve"
+					},
+					Inputs = {
+						Mix = Input { Value = 1, },
+						Background = Input { SourceOp = "NB_Msg", Source = "Output", },
+						Foreground = Input { SourceOp = "NB_In", Source = "Output", },
+					},
+					ViewInfo = OperatorInfo { Pos = { 440, 66 }, },
+				},
+				NB_Msg = TextPlus {
+					Inputs = {
+						UseFrameFormatSettings = Input { Value = 1, },
+						GlobalOut = Input { Value = 1000000, },
+						GlobalIn = Input { Value = -1000000, },
+						Size = Input { Value = 0.032, },
+						Font = Input { Value = "Open Sans", },
+						Style = Input { Value = "Regular", },
+						Red1 = Input { Value = 0.75, },
+						Green1 = Input { Value = 0.75, },
+						Blue1 = Input { Value = 0.75, },
+						LineSpacing = Input { Value = 1.3, },
+						StyledText = Input { Value = "Nano Banana\n\nEdit image: connect your plate to the Image input with your mask in its alpha.\nAdd a prompt if you need one, then click Generate.\n\nLayers: set Mode to Layers and describe each cutout in its own box, or connect Cutout Masks.\nGreen screen: describe a new Background there too.\n\nNew image: leave the Image input disconnected, type a prompt and click Generate.\n\nFirst time? Click Generate and paste your Gemini key in the window that opens.", },
+					},
+					ViewInfo = OperatorInfo { Pos = { 330, 66 }, },
+				},
+				NB_In = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 0 }, }, },
+				NB_Ref1 = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 33 }, }, },
+				NB_Ref2 = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 66 }, }, },
+				NB_Ref3 = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 99 }, }, },
+				NB_Mask1 = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 132 }, }, },
+				NB_Mask2 = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 165 }, }, },
+				NB_Mask3 = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 198 }, }, },
+				NB_Mask4 = PipeRouter { ViewInfo = PipeRouterInfo { Pos = { 0, 231 }, }, },
+				NB_Loader = Loader {
+					Clips = {
+						Clip {
+							ID = "Clip1",
+							Filename = "Temp:/cvt_NanoBanana_no_image_yet.png",
+							FormatID = "PNGFormat",
+							StartFrame = -1,
+							LengthSetManually = true,
+							TrimIn = 0,
+							TrimOut = 0,
+							ExtendFirst = 0,
+							ExtendLast = 0,
+							Loop = 1,
+							AspectMode = 0,
+							Depth = 0,
+							TimeCode = 0,
+							GlobalStart = -1000000,
+							GlobalEnd = 1000000
+						}
+					},
+					CtrlWZoom = false,
+					Inputs = {
+						Loop = Input { Value = 1, },
+						MissingFrames = Input { Value = 2, },
+					},
+					ViewInfo = OperatorInfo { Pos = { 110, -33 }, },
+				},
+				NB_Resize = BetterResize {
+					Inputs = {
+						UseFrameFormatSettings = Input { Value = 0, },
+						Width = Input { Value = 16, },
+						Height = Input { Value = 16, },
+						Input = Input { SourceOp = "NB_Loader", Source = "Output", },
+					},
+					ViewInfo = OperatorInfo { Pos = { 220, -33 }, },
+				},
+				NB_Uncrop = Crop {
+					Inputs = {
+						KeepCentered = Input { Value = 0, },
+						XSize = Input { Value = 16, },
+						YSize = Input { Value = 16, },
+						Input = Input { SourceOp = "NB_Resize", Source = "Output", },
+					},
+					ViewInfo = OperatorInfo { Pos = { 330, -33 }, },
+				},
+				NB_Alpha = ChannelBoolean {
+					Inputs = {
+						ToRed = Input { Value = 5, },
+						ToGreen = Input { Value = 6, },
+						ToBlue = Input { Value = 7, },
+						ToAlpha = Input { Value = 3, },
+						Background = Input { SourceOp = "NB_Uncrop", Source = "Output", },
+						Foreground = Input { SourceOp = "NB_In", Source = "Output", },
+						NBPrompt = Input { Value = Text { Value = "", }, },
+						NBWording = Input { Value = 0, },
+						NBModel = Input { Value = 4, },
+						NBSize = Input { Value = 1, },
+						NBVariations = Input { Value = 0, },
+						NBRoom = Input { Value = 35, },
+						NBPlate = Input { Value = 0, },
+						NBShadows = Input { Value = 0, },
+						NBLayerCount = Input { Value = 2, },
+						NBBackground = Input { Value = Text { Value = "", }, },
+						NBLayer1 = Input { Value = Text { Value = "", }, },
+						NBShowLayer1 = Input { Value = 0, },
+						NBLayer2 = Input { Value = Text { Value = "", }, },
+						NBShowLayer2 = Input { Value = 0, },
+						NBLayer3 = Input { Value = Text { Value = "", }, },
+						NBShowLayer3 = Input { Value = 0, },
+						NBLayer4 = Input { Value = Text { Value = "", }, },
+						NBShowLayer4 = Input { Value = 0, },
+						NBLayer5 = Input { Value = Text { Value = "", }, },
+						NBShowLayer5 = Input { Value = 0, },
+						NBLayer6 = Input { Value = Text { Value = "", }, },
+						NBShowLayer6 = Input { Value = 0, },
+						NBLayer7 = Input { Value = Text { Value = "", }, },
+						NBShowLayer7 = Input { Value = 0, },
+						NBLayer8 = Input { Value = Text { Value = "", }, },
+						NBShowLayer8 = Input { Value = 0, },
+						NBShowPrompt = Input { Value = 1, },
+						NBShowLayers = Input { Value = 0, },
+						NBStatus = Input { Value = Text { Value = "Not generated yet. Connect a plate with your mask in its alpha, or leave the node disconnected to make a new image. First time: Generate asks for your Gemini key.", }, },
+						NBKeySection = Input { Value = 0, },
+					},
+					ViewInfo = OperatorInfo { Pos = { 440, 0 }, },
+					UserControls = ordered() {
+						NBPrompt = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 10,
+							TEC_Wrap = true,
+							LINKS_Name = "Prompt",
+						},
+						NBWording = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ComboControl",
+							INP_Integer = true,
+							{ CCS_AddString = "Fill mask", },
+							{ CCS_AddString = "Prompt only", },
+							{ CCS_AddString = "Layers", },
+							INPS_ExecuteOnChange = [[
+local function refresh()
+	local ctl = tool
+	if not string.match(ctl.Name or "", "^NB_Alpha") then
+		for _, t in pairs(tool:GetChildrenList() or {}) do
+			if string.match(t.Name or "", "^NB_Alpha") then ctl = t end
+		end
+	end
+	local layers = (ctl:GetInput("NBWording") or 0) == 2
+	local count = math.max(1, math.min(8, (ctl:GetInput("NBLayerCount") or 2) + 0))
+	comp:StartUndo("Nano Banana layers")
+	if 0 ~= 0 then ctl:SetInput("NBLayerCount", count) end
+	ctl:SetInput("NBShowPrompt", layers and 0 or 1)
+	for n = 1, 8 do ctl:SetInput("NBShowLayer" .. n, (layers and n <= count) and 1 or 0) end
+	ctl:SetInput("NBShowLayers", layers and 1 or 0)
+	comp:EndUndo(true)
+end
+refresh()
+]],
+							LINKS_Name = "Mode",
+						},
+						NBShowLayer1 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 2,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer1",
+						},
+						NBBackground = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 10,
+							TEC_Wrap = true,
+							LINKS_Name = "Background (optional)",
+						},
+						NBLayer1 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 1 (furthest back)",
+						},
+						NBShowLayer2 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer2",
+						},
+						NBLayer2 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 2",
+						},
+						NBShowLayer3 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer3",
+						},
+						NBLayer3 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 3",
+						},
+						NBShowLayer4 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer4",
+						},
+						NBLayer4 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 4",
+						},
+						NBShowLayer5 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer5",
+						},
+						NBLayer5 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 5",
+						},
+						NBShowLayer6 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer6",
+						},
+						NBLayer6 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 6",
+						},
+						NBShowLayer7 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer7",
+						},
+						NBLayer7 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 7",
+						},
+						NBShowLayer8 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayer8",
+						},
+						NBLayer8 = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 3,
+							TEC_Wrap = true,
+							LINKS_Name = "Cutout 8",
+						},
+						NBShowPrompt = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 1,
+							IC_Visible = false,
+							LINKS_Name = "NBShowPrompt",
+						},
+						NBShowLayers = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 4,
+							INP_Default = 0,
+							IC_Visible = false,
+							LINKS_Name = "NBShowLayers",
+						},
+						NBAddLayer = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ButtonControl",
+							INP_Integer = false,
+							ICD_Width = 0.5,
+							LINKS_Name = "Add Cutout",
+							BTNCS_Execute = [[
+local function refresh()
+	local ctl = tool
+	if not string.match(ctl.Name or "", "^NB_Alpha") then
+		for _, t in pairs(tool:GetChildrenList() or {}) do
+			if string.match(t.Name or "", "^NB_Alpha") then ctl = t end
+		end
+	end
+	local layers = (ctl:GetInput("NBWording") or 0) == 2
+	local count = math.max(1, math.min(8, (ctl:GetInput("NBLayerCount") or 2) + 1))
+	comp:StartUndo("Nano Banana layers")
+	if 1 ~= 0 then ctl:SetInput("NBLayerCount", count) end
+	ctl:SetInput("NBShowPrompt", layers and 0 or 1)
+	for n = 1, 8 do ctl:SetInput("NBShowLayer" .. n, (layers and n <= count) and 1 or 0) end
+	ctl:SetInput("NBShowLayers", layers and 1 or 0)
+	comp:EndUndo(true)
+end
+refresh()
+]],
+						},
+						NBRemoveLayer = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ButtonControl",
+							INP_Integer = false,
+							ICD_Width = 0.5,
+							LINKS_Name = "Remove Last Cutout",
+							BTNCS_Execute = [[
+local function refresh()
+	local ctl = tool
+	if not string.match(ctl.Name or "", "^NB_Alpha") then
+		for _, t in pairs(tool:GetChildrenList() or {}) do
+			if string.match(t.Name or "", "^NB_Alpha") then ctl = t end
+		end
+	end
+	local layers = (ctl:GetInput("NBWording") or 0) == 2
+	local count = math.max(1, math.min(8, (ctl:GetInput("NBLayerCount") or 2) + -1))
+	comp:StartUndo("Nano Banana layers")
+	if -1 ~= 0 then ctl:SetInput("NBLayerCount", count) end
+	ctl:SetInput("NBShowPrompt", layers and 0 or 1)
+	for n = 1, 8 do ctl:SetInput("NBShowLayer" .. n, (layers and n <= count) and 1 or 0) end
+	ctl:SetInput("NBShowLayers", layers and 1 or 0)
+	comp:EndUndo(true)
+end
+refresh()
+]],
+						},
+						NBLayerCount = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "SliderControl",
+							INP_Integer = true,
+							INP_Default = 2,
+							IC_Visible = false,
+							LINKS_Name = "Layer count",
+						},
+						NBModel = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ComboControl",
+							INP_Integer = true,
+							{ CCS_AddString = "Nano Banana 2", },
+							{ CCS_AddString = "Nano Banana Pro", },
+							{ CCS_AddString = "Nano Banana 2 Lite", },
+							{ CCS_AddString = "Nano Banana 2.1", },
+							{ CCS_AddString = "Nano Banana 3", },
+							LINKS_Name = "Model",
+						},
+						NBSize = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ComboControl",
+							INP_Integer = true,
+							{ CCS_AddString = "Default", },
+							{ CCS_AddString = "Exact", },
+							{ CCS_AddString = "512", },
+							{ CCS_AddString = "1K", },
+							{ CCS_AddString = "2K", },
+							{ CCS_AddString = "4K", },
+							{ CCS_AddString = "8K", },
+							LINKS_Name = "Size",
+						},
+						NBVariations = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ComboControl",
+							INP_Integer = true,
+							{ CCS_AddString = "1", },
+							{ CCS_AddString = "2", },
+							{ CCS_AddString = "3", },
+							LINKS_Name = "Variations",
+						},
+						NBRoom = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "SliderControl",
+							INP_Integer = true,
+							INP_MinScale = 0,
+							INP_MaxScale = 200,
+							INP_MinAllowed = 0,
+							INP_MaxAllowed = 200,
+							INP_Default = 35,
+							LINKS_Name = "Context around mask (%)",
+						},
+						NBPlate = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "CheckboxControl",
+							INP_Integer = true,
+							CBC_TriState = false,
+							INP_Default = 0,
+							LINKS_Name = "Use original pixels in layers",
+						},
+						NBShadows = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "CheckboxControl",
+							INP_Integer = true,
+							CBC_TriState = false,
+							INP_Default = 0,
+							LINKS_Name = "Keep shadows in layers",
+						},
+						NBGenerate = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ButtonControl",
+							INP_Integer = false,
+							ICD_Width = 1,
+							LINKS_Name = "Generate",
+							BTNCS_Execute = [[
+local name = tool and tool.Name or ""
+comp:SetData("cvt_nano_banana.node", "generate|" .. name)
+local f = fu or fusion
+local best, bestv = nil, -1
+for _, seg in ipairs(f:MapPathSegments("Scripts:Comp/") or {}) do
+	for _, e in ipairs(bmd.readdir(seg .. "cvt_nano_banana_v*.py") or {}) do
+		local a, b = string.match(e.Name or "", "_v(%d+)%.(%d+)%.py$")
+		if a and tonumber(a) * 1000 + tonumber(b) > bestv then best, bestv = seg .. e.Name, tonumber(a) * 1000 + tonumber(b) end
+	end
+end
+if best then comp:RunScript(best) else print("Nano Banana: cvt_nano_banana_v*.py is not in Scripts/Comp. Install the script.") end
+]],
+						},
+						NBPrevious = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ButtonControl",
+							INP_Integer = false,
+							ICD_Width = 0.5,
+							LINKS_Name = "Previous Take",
+							BTNCS_Execute = [[
+local name = tool and tool.Name or ""
+comp:SetData("cvt_nano_banana.node", "previous|" .. name)
+local f = fu or fusion
+local best, bestv = nil, -1
+for _, seg in ipairs(f:MapPathSegments("Scripts:Comp/") or {}) do
+	for _, e in ipairs(bmd.readdir(seg .. "cvt_nano_banana_v*.py") or {}) do
+		local a, b = string.match(e.Name or "", "_v(%d+)%.(%d+)%.py$")
+		if a and tonumber(a) * 1000 + tonumber(b) > bestv then best, bestv = seg .. e.Name, tonumber(a) * 1000 + tonumber(b) end
+	end
+end
+if best then comp:RunScript(best) else print("Nano Banana: cvt_nano_banana_v*.py is not in Scripts/Comp. Install the script.") end
+]],
+						},
+						NBNext = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ButtonControl",
+							INP_Integer = false,
+							ICD_Width = 0.5,
+							LINKS_Name = "Next Take",
+							BTNCS_Execute = [[
+local name = tool and tool.Name or ""
+comp:SetData("cvt_nano_banana.node", "next|" .. name)
+local f = fu or fusion
+local best, bestv = nil, -1
+for _, seg in ipairs(f:MapPathSegments("Scripts:Comp/") or {}) do
+	for _, e in ipairs(bmd.readdir(seg .. "cvt_nano_banana_v*.py") or {}) do
+		local a, b = string.match(e.Name or "", "_v(%d+)%.(%d+)%.py$")
+		if a and tonumber(a) * 1000 + tonumber(b) > bestv then best, bestv = seg .. e.Name, tonumber(a) * 1000 + tonumber(b) end
+	end
+end
+if best then comp:RunScript(best) else print("Nano Banana: cvt_nano_banana_v*.py is not in Scripts/Comp. Install the script.") end
+]],
+						},
+						NBStatus = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Text",
+							INPID_InputControl = "TextEditControl",
+							TEC_Lines = 5,
+							TEC_Wrap = true,
+							TEC_ReadOnly = true,
+							LINKS_Name = "Status",
+						},
+						NBKeySection = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "LabelControl",
+							LBLC_DropDownButton = true,
+							LBLC_NumInputs = 1,
+							INP_Default = 0,
+							LINKS_Name = "API Key",
+						},
+						NBForget = {
+							INP_External = false,
+							INP_Passive = true,
+							LINKID_DataType = "Number",
+							INPID_InputControl = "ButtonControl",
+							INP_Integer = false,
+							ICD_Width = 1,
+							LINKS_Name = "Forget Key",
+							BTNCS_Execute = [[
+local name = tool and tool.Name or ""
+comp:SetData("cvt_nano_banana.node", "forget|" .. name)
+local f = fu or fusion
+local best, bestv = nil, -1
+for _, seg in ipairs(f:MapPathSegments("Scripts:Comp/") or {}) do
+	for _, e in ipairs(bmd.readdir(seg .. "cvt_nano_banana_v*.py") or {}) do
+		local a, b = string.match(e.Name or "", "_v(%d+)%.(%d+)%.py$")
+		if a and tonumber(a) * 1000 + tonumber(b) > bestv then best, bestv = seg .. e.Name, tonumber(a) * 1000 + tonumber(b) end
+	end
+end
+if best then comp:RunScript(best) else print("Nano Banana: cvt_nano_banana_v*.py is not in Scripts/Comp. Install the script.") end
+]],
+						},
+					},
+				},
+			},
+		},
+	},
+}

@@ -1,0 +1,32 @@
+-- ---------------------------------------------------------------------------
+-- cvt_nano_banana_hotkey_v3.35
+--
+-- From Creative Video Tips (CVT)
+-- Created by Chadwick  |  https://creativevideotips.com
+--
+-- Copyright (c) 2026 Creative Video Tips. Released under the MIT License:
+-- you may use, copy, change and share it, also commercially, as long as
+-- this notice and the licence text (LICENSE) stay with it. It comes with
+-- no warranty.
+--
+-- What it does:
+--   1. Shift+Alt+G in the Fusion Nodes panel runs
+--      cvt_nano_banana_v3.35.py, in DaVinci Resolve (Fusion page)
+--      and in Fusion Studio alike. A Stream Deck key can send the same
+--      shortcut.
+--   2. Only applies while the Nodes panel has focus.
+--
+-- This hotkey file and cvt_nano_banana always share the same
+-- version number. When the script gets a new version, give this file the same
+-- version, update the script name below and restart Resolve (or Fusion Studio).
+--
+-- Install location: Fusion/Config  (restart to load it)
+-- ---------------------------------------------------------------------------
+{
+    Hotkeys
+    {
+        Target = "FlowView",
+
+        SHIFT_ALT_G = "RunScript{ filename = 'Scripts:Comp/cvt_nano_banana_v3.35.py' }",
+    },
+}
